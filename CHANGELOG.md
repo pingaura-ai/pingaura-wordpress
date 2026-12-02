@@ -2,6 +2,12 @@
 
 All notable changes to this plugin are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.4.1] - 2026-12-02
+
+### Fixed
+
+- The `pa_src` cookie is renewed for 30 minutes on every page view, not only when the visitor arrives. Before, a lead sent more than 30 minutes after arrival lost its AI or search source. A new arrival with a referrer or campaign tags still replaces the stored source.
+
 ## [1.4.0] - 2026-11-15
 
 ### Added
@@ -83,6 +89,7 @@ All notable changes to this plugin are documented here. The format follows [Keep
 - `pingaura_telemetry_should_track`, `pingaura_telemetry_track_logged_in_users`, `pingaura_telemetry_crawler_pattern` and `pingaura_telemetry_client_ip` filters.
 - Suggested privacy policy text.
 
+[1.4.1]: https://github.com/pingaura-ai/pingaura-wordpress/releases/tag/v1.4.1
 [1.4.0]: https://github.com/pingaura-ai/pingaura-wordpress/releases/tag/v1.4.0
 [1.3.0]: https://github.com/pingaura-ai/pingaura-wordpress/releases/tag/v1.3.0
 [1.2.0]: https://github.com/pingaura-ai/pingaura-wordpress/releases/tag/v1.2.0
