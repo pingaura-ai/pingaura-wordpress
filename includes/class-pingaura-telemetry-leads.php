@@ -255,10 +255,10 @@ final class PingAura_Telemetry_Leads {
 			. 'var q=new URLSearchParams(location.search);'
 			. "var v={h:h.replace(/[^a-z0-9.-]/g,'').slice(0,100),s:cl(q.get('utm_source')),m:cl(q.get('utm_medium')),r:cl(q.get('ref')),c:cl(q.get('ct-referrer'))};"
 			. 'var p=[];for(var k in v){if(v[k]){p.push(k+\'=\'+v[k]);}}'
-			. "var has=new RegExp('(?:^|;\\\\s*)'+c.cookie+'=').test(document.cookie);"
-			. 'if(p.length||!has){'
-			. "document.cookie=c.cookie+'='+encodeURIComponent(p.join('&').slice(0,200))+';path=/;max-age=1800;samesite=lax'+(location.protocol==='https:'?';secure':'');"
-			. '}'
+			. "var old=document.cookie.match(new RegExp('(?:^|;\\\\s*)'+c.cookie+'=([^;]*)'));"
+			. "var at=';path=/;max-age=1800;samesite=lax'+(location.protocol==='https:'?';secure':'');"
+			// A new tagged arrival replaces the source; any other page view keeps it for another 30 minutes.
+			. "document.cookie=c.cookie+'='+(p.length||!old?encodeURIComponent(p.join('&').slice(0,200)):old[1])+at;"
 			. '}'
 			. 'if(c.wa){'
 			. "document.addEventListener('click',function(e){try{"
