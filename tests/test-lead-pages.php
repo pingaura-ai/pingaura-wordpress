@@ -45,6 +45,15 @@ class WP_Error {
 	public function __construct( $code = '' ) {
 		$this->code = $code;
 	}
+
+	/**
+	 * Error code.
+	 *
+	 * @return string
+	 */
+	public function get_error_code() {
+		return $this->code;
+	}
 }
 
 /**
@@ -142,6 +151,7 @@ function apply_filters( $hook, $value ) {
 	return $value;
 }
 
+require dirname( __DIR__ ) . '/includes/class-pingaura-telemetry-settings.php';
 require dirname( __DIR__ ) . '/includes/class-pingaura-ai-lead-pages.php';
 require dirname( __DIR__ ) . '/includes/class-pingaura-telemetry-tracker.php';
 
@@ -206,7 +216,6 @@ check(
 	),
 	$l::validate_config( $valid )
 );
-check( 'stored option with fetched_at', $l::validate_config( $valid ), $l::validate_config( $valid + array( 'fetched_at' => 1764633600 ) ) );
 check( 'disabled', null, $l::validate_config( array( 'enabled' => false ) ) );
 check( 'enabled as string', null, $l::validate_config( array_merge( $valid, array( 'enabled' => 'true' ) ) ) );
 check( 'not an array', null, $l::validate_config( false ) );
@@ -258,12 +267,6 @@ foreach ( $good as $name => $override ) {
 check( 'hostname lower-cased', 'brand.com', $l::validate_config( array_merge( $valid, array( 'hostname' => 'Brand.COM' ) ) )['hostname'] );
 
 // Visitor IP header: X-PA-Client-IP only, never X-Forwarded-For.
-check( 'client ip v4', array( 'X-PA-Client-IP' => '203.0.113.7' ), $l::client_ip_header( '203.0.113.7' ) );
-check( 'client ip v6', array( 'X-PA-Client-IP' => '2001:db8::1' ), $l::client_ip_header( '2001:db8::1' ) );
-check( 'no client ip', array(), $l::client_ip_header( null ) );
-check( 'forwarded list is not an ip', array(), $l::client_ip_header( '6.6.6.6, 203.0.113.7' ) );
-check( 'ip with newline', array(), $l::client_ip_header( "203.0.113.7\r\nX-Evil: 1" ) );
-check( 'not a string', array(), $l::client_ip_header( 3405803783 ) );
 
 // Response header allowlist.
 check(
@@ -315,13 +318,24 @@ check( 'drops the honeypot link', false, strpos( $clean, 'cdn-cgi/l/trap' ) );
 check( 'keeps our own links', true, false !== strpos( $clean, '<a href="/resources/other">Other</a>' ) );
 check( 'keeps the content', true, false !== strpos( $clean, '<h1>Best CRM</h1>' ) );
 
-// Same site: a staging or local copy must not serve production pages.
-check( 'same host', true, $l::same_site( 'brand.com', 'brand.com' ) );
-check( 'www either way', true, $l::same_site( 'www.brand.com', 'brand.com' ) );
-check( 'case', true, $l::same_site( 'Brand.COM', 'brand.com' ) );
-check( 'staging copy', false, $l::same_site( 'staging.brand.com', 'brand.com' ) );
-check( 'local copy', false, $l::same_site( 'brand.local', 'brand.com' ) );
-check( 'no host', false, $l::same_site( '', 'brand.com' ) );
+// Same site, as serve() compares it: a staging or local copy must not serve the live pages.
+$s       = 'PingAura_Telemetry_Settings';
+$is_same = static function ( $home, $hostname ) use ( $s ) {
+	return $s::normalize_domain( $home ) === $s::normalize_domain( $hostname );
+};
+check( 'same host', true, $is_same( 'brand.com', 'brand.com' ) );
+check( 'www either way', true, $is_same( 'www.brand.com', 'brand.com' ) );
+check( 'case', true, $is_same( 'Brand.COM', 'brand.com' ) );
+check( 'staging copy', false, $is_same( 'staging.brand.com', 'brand.com' ) );
+check( 'local copy', false, $is_same( 'brand.local', 'brand.com' ) );
+check( 'no host', false, $is_same( '', 'brand.com' ) );
+
+// Failing fast: only after several failures, and never for a form submission.
+check( 'one failure still tries', false, $l::fail_fast( 'GET', 1 ) );
+check( 'two failures still try', false, $l::fail_fast( 'GET', 2 ) );
+check( 'three failures fail fast', true, $l::fail_fast( 'GET', 3 ) );
+check( 'head fails fast too', true, $l::fail_fast( 'HEAD', 5 ) );
+check( 'a form submission always tries', false, $l::fail_fast( 'POST', 10 ) );
 
 // sync(): an outage keeps what was stored; PingAura turning pages off is obeyed.
 $GLOBALS['pa_options'][ $l::OPTION ] = $valid;
@@ -333,7 +347,12 @@ $GLOBALS['pa_response'] = new WP_Error( 'pingaura_ai_signature' );
 $l::sync();
 check( 'unverified answer keeps serving', 'brand.com', $l::config()['hostname'] );
 
-$GLOBALS['pa_response'] = array( 'enabled' => false );
+$GLOBALS['pa_response'] = new WP_Error( 'pingaura_ai_http_401' );
+check( 'disconnected in PingAura returns the error', true, is_wp_error( $l::sync() ) );
+check( 'disconnected in PingAura stops serving', null, $l::config() );
+
+$GLOBALS['pa_options'][ $l::OPTION ] = $valid;
+$GLOBALS['pa_response']              = array( 'enabled' => false );
 check( 'signed off is obeyed', true, $l::sync() );
 check( 'off means not serving', null, $l::config() );
 

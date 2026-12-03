@@ -114,12 +114,12 @@ add_filter( 'pingaura_telemetry_crawler_pattern', function () {
 
 ### Visitor IP behind a CDN
 
-The plugin uses `REMOTE_ADDR`, or behind a local proxy the last public address in `X-Forwarded-For`. Behind a CDN that your server does not already unwrap, read the CDN's header. Only do this when every request really comes through that CDN, otherwise visitors can set the header themselves:
+The plugin uses `REMOTE_ADDR`, or behind a local proxy the last public address in `X-Forwarded-For`. When that address is one of Cloudflare's published ranges, it uses Cloudflare's `CF-Connecting-IP` instead, so sites behind Cloudflare need nothing. Behind another CDN that your server does not already unwrap, read that CDN's header. Only do this when every request really comes through that CDN, otherwise visitors can set the header themselves:
 
 ```php
-// Cloudflare: only trust CF-Connecting-IP if the site is reachable through Cloudflare alone.
+// A CDN that sends the visitor's address in True-Client-IP: only trust it if the site is reachable through that CDN alone.
 add_filter( 'pingaura_telemetry_client_ip', function ( $ip ) {
-	$header = $_SERVER['HTTP_CF_CONNECTING_IP'] ?? '';
+	$header = $_SERVER['HTTP_TRUE_CLIENT_IP'] ?? '';
 	return filter_var( $header, FILTER_VALIDATE_IP ) ? $header : $ip;
 } );
 ```

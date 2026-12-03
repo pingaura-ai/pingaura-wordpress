@@ -31,6 +31,7 @@ function pingaura_telemetry_uninstall_site() {
 	delete_transient( 'pingaura_ai_pages_lock' );
 	wp_unschedule_hook( 'pingaura_ai_sync_lead_pages' );
 	delete_option( 'pingaura_ai_lead_pages' );
+	delete_transient( 'pingaura_ai_lead_pages_failures' );
 }
 
 if ( is_multisite() ) {

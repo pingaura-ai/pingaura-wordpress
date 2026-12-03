@@ -27,10 +27,16 @@ final class PingAura_AI_Lead_Pages {
 	// Short: every lead page view is several PHP requests (page, pictures, fonts, beacon), each holding a worker while it waits.
 	const TIMEOUT_SECONDS = 5;
 
-	// After a failed request, lead pages answer 503 at once for this long instead of each holding a PHP worker for the timeout.
+	// A form submission gets longer: timing out after the lead was saved would invite a duplicate.
+	const POST_TIMEOUT_SECONDS = 10;
+
+	// After this many failed requests within DOWN_SECONDS, lead pages answer 503 at once instead of each holding a PHP worker for the timeout.
+	const DOWN_AFTER_FAILURES = 3;
+
 	const DOWN_SECONDS = 30;
 
-	const DOWN_TRANSIENT = 'pingaura_ai_lead_pages_down';
+	// Counts recent failed requests.
+	const DOWN_TRANSIENT = 'pingaura_ai_lead_pages_failures';
 
 	const MAX_BODY_BYTES = 65536;
 
@@ -59,6 +65,8 @@ final class PingAura_AI_Lead_Pages {
 		add_action( 'parse_request', array( __CLASS__, 'serve' ), 0 );
 		add_action( self::CRON_HOOK, array( __CLASS__, 'sync' ), 10, 0 );
 		add_action( 'admin_init', array( __CLASS__, 'maybe_schedule' ) );
+		// Sites updated from an earlier version never ran on_connected(); the daily page sync they already run schedules this one.
+		add_action( PingAura_AI_Pages::CRON_HOOK, array( __CLASS__, 'maybe_schedule' ) );
 	}
 
 	/**
@@ -77,7 +85,7 @@ final class PingAura_AI_Lead_Pages {
 		if ( false !== wp_next_scheduled( self::CRON_HOOK ) || ! PingAura_AI_Api::is_connected() ) {
 			return;
 		}
-		wp_schedule_event( time() + HOUR_IN_SECONDS, 'hourly', self::CRON_HOOK );
+		wp_schedule_event( time(), 'hourly', self::CRON_HOOK );
 	}
 
 	/**
@@ -91,7 +99,8 @@ final class PingAura_AI_Lead_Pages {
 	/**
 	 * Fetches the config from PingAura and stores it. A failed or unverified
 	 * request keeps the stored config, so a short outage does not take the
-	 * pages down.
+	 * pages down. A 401 is not an outage: PingAura no longer accepts this site,
+	 * for example because it was disconnected there, so lead pages stop.
 	 *
 	 * @return true|WP_Error
 	 */
@@ -103,6 +112,9 @@ final class PingAura_AI_Lead_Pages {
 
 		$data = PingAura_AI_Api::lead_pages();
 		if ( is_wp_error( $data ) ) {
+			if ( 'pingaura_ai_http_401' === $data->get_error_code() ) {
+				self::save( null );
+			}
 			return $data;
 		}
 
@@ -175,16 +187,6 @@ final class PingAura_AI_Lead_Pages {
 	}
 
 	/**
-	 * The X-PA-Client-IP header for the visitor's IP, or none when it is not a valid IP.
-	 *
-	 * @param string|null $ip Visitor IP from PingAura_Telemetry_Tracker::client_ip().
-	 * @return array<string, string>
-	 */
-	public static function client_ip_header( $ip ) {
-		return is_string( $ip ) && false !== filter_var( $ip, FILTER_VALIDATE_IP ) ? array( 'X-PA-Client-IP' => $ip ) : array();
-	}
-
-	/**
 	 * The response headers to send back, by lower-case name, each with its values.
 	 *
 	 * @param iterable $headers Response headers, a value or a list of values per name.
@@ -219,7 +221,7 @@ final class PingAura_AI_Lead_Pages {
 		}
 
 		// A staging or local copy of the site carries the same option and edge key; serving there would send its test leads to the live inbox.
-		if ( ! self::same_site( (string) wp_parse_url( home_url(), PHP_URL_HOST ), $config['hostname'] ) ) {
+		if ( PingAura_Telemetry_Settings::site_domain() !== PingAura_Telemetry_Settings::normalize_domain( $config['hostname'] ) ) {
 			return;
 		}
 
@@ -244,20 +246,21 @@ final class PingAura_AI_Lead_Pages {
 			self::send_plain( 405, 'Method not allowed' );
 		}
 
-		if ( get_transient( self::DOWN_TRANSIENT ) ) {
+		if ( self::fail_fast( $method, (int) get_transient( self::DOWN_TRANSIENT ) ) ) {
 			header( 'Retry-After: ' . self::DOWN_SECONDS );
 			self::send_plain( 503, 'Temporarily unavailable' );
 		}
 
 		// The pages service rate-limits by X-PA-Client-IP. client_ip() is REMOTE_ADDR, or behind a local proxy the address that proxy added, never an entry the visitor wrote.
-		$headers = array_merge(
-			array(
-				'X-PA-Tenant'        => $config['hostname'],
-				'X-PA-Origin-Secret' => $config['edge_key'],
-			),
-			self::client_ip_header( PingAura_Telemetry_Tracker::client_ip() )
+		$headers = array(
+			'X-PA-Tenant'        => $config['hostname'],
+			'X-PA-Origin-Secret' => $config['edge_key'],
 		);
-		$pass    = self::REQUEST_HEADERS;
+		$ip      = PingAura_Telemetry_Tracker::client_ip();
+		if ( null !== $ip ) {
+			$headers['X-PA-Client-IP'] = $ip;
+		}
+		$pass = self::REQUEST_HEADERS;
 		if ( 'POST' === $method ) {
 			$pass['Content-Type'] = 'CONTENT_TYPE';
 		}
@@ -270,7 +273,7 @@ final class PingAura_AI_Lead_Pages {
 
 		$args = array(
 			'method'      => $method,
-			'timeout'     => self::TIMEOUT_SECONDS,
+			'timeout'     => 'POST' === $method ? self::POST_TIMEOUT_SECONDS : self::TIMEOUT_SECONDS,
 			'redirection' => 0,
 			'sslverify'   => true,
 			'user-agent'  => self::server_header( 'HTTP_USER_AGENT' ),
@@ -286,7 +289,7 @@ final class PingAura_AI_Lead_Pages {
 
 		$response = wp_remote_request( $config['origin'] . $uri, $args );
 		if ( is_wp_error( $response ) ) {
-			set_transient( self::DOWN_TRANSIENT, 1, self::DOWN_SECONDS );
+			set_transient( self::DOWN_TRANSIENT, (int) get_transient( self::DOWN_TRANSIENT ) + 1, self::DOWN_SECONDS );
 			self::send_plain( 502, 'Bad gateway' );
 		}
 
@@ -309,6 +312,18 @@ final class PingAura_AI_Lead_Pages {
 		}
 		echo $body; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- The pages service's page, relayed with its own content type and CSP.
 		exit;
+	}
+
+	/**
+	 * Whether to answer 503 at once: only after several recent failures, and
+	 * never for a form submission, which always gets a real attempt.
+	 *
+	 * @param string $method   Request method.
+	 * @param int    $failures Failed requests within DOWN_SECONDS.
+	 * @return bool
+	 */
+	public static function fail_fast( $method, $failures ) {
+		return 'POST' !== $method && $failures >= self::DOWN_AFTER_FAILURES;
 	}
 
 	/**
@@ -348,20 +363,6 @@ final class PingAura_AI_Lead_Pages {
 	}
 
 	/**
-	 * Whether two hosts are the same site, with or without www.
-	 *
-	 * @param string $a Host.
-	 * @param string $b Host.
-	 * @return bool
-	 */
-	public static function same_site( $a, $b ) {
-		$bare = static function ( $host ) {
-			return preg_replace( '/^www\./', '', strtolower( $host ) );
-		};
-		return '' !== $a && $bare( $a ) === $bare( $b );
-	}
-
-	/**
 	 * A visitor request header, or an empty string when it is missing or holds
 	 * anything but printable ASCII.
 	 *
@@ -397,8 +398,6 @@ final class PingAura_AI_Lead_Pages {
 	 * @param array|null $config Validated config, or null for off.
 	 */
 	private static function save( $config ) {
-		$value               = null === $config ? array( 'enabled' => false ) : $config;
-		$value['fetched_at'] = time();
-		update_option( self::OPTION, $value, false );
+		update_option( self::OPTION, null === $config ? array( 'enabled' => false ) : $config, false );
 	}
 }

@@ -165,7 +165,7 @@ Yes. Add `define( 'PINGAURA_TELEMETRY_KEY', 'pa_...' );` to wp-config.php. It ta
 
 = My site is behind Cloudflare. Are countries correct? =
 
-Behind a CDN, WordPress sees the CDN's address unless your server restores the visitor's. If countries look wrong, read the CDN's header with the `pingaura_telemetry_client_ip` filter. See the plugin's README for an example.
+Yes. For requests that come from Cloudflare's published addresses, the plugin reads the visitor's address from Cloudflare's own header. Behind another CDN that your server does not unwrap, WordPress sees the CDN's address; read that CDN's header with the `pingaura_telemetry_client_ip` filter. See the plugin's README for an example.
 
 = Can visit data be faked? =
 
