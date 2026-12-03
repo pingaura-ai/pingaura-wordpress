@@ -335,12 +335,13 @@ final class PingAura_AI_Lead_Pages {
 		$original = $html;
 		$html     = preg_replace_callback(
 			'#<script\b([^>]*)>.*?</script\s*>#is',
-			static function ( $match ) {
-				$keep = 1 === preg_match( '#\btype\s*=\s*["\']?application/ld\+json#i', $match[1] ) || 1 === preg_match( '#\bdata-pa\b#i', $match[1] );
-				return $keep ? $match[0] : '';
+			static function ( $script ) {
+				$keep = 1 === preg_match( '#\btype\s*=\s*["\']?application/ld\+json#i', $script[1] ) || 1 === preg_match( '#\bdata-pa\b#i', $script[1] );
+				return $keep ? $script[0] : '';
 			},
 			$html
 		);
+
 		$html = is_string( $html ) ? preg_replace( '#<a\b[^>]*\bhref\s*=\s*["\']?[^"\'>\s]*/cdn-cgi/[^>]*>.*?</a\s*>#is', '', $html ) : null;
 		// A regex failure (backtrack limit) serves the page as it came rather than an empty one.
 		return is_string( $html ) ? $html : $original;
