@@ -4,7 +4,7 @@ Tags: ai visibility, ai traffic, chatgpt, ai crawlers, analytics
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.4.1
+Stable tag: 1.5.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -105,9 +105,12 @@ Data is sent to `https://telemetry.pingaura.ai/v1/events` with your ingest key.
 * Each time an administrator opens PingAura AI, Fixes, or applies a fix, your site requests the suggested fixes from `https://www.pingaura.ai/api/wordpress/fixes`.
 * Once a day, a few seconds after you connect, and shortly after you change Settings → Reading → Search engine visibility, your site sends `https://www.pingaura.ai/api/wordpress/pages` the addresses and titles of your published pages, posts and products (up to 1,000; password-protected ones and addresses with a query string are left out, except WordPress's plain permalinks such as `?p=123`), whether search engines are discouraged from indexing the site, and whether it is in maintenance mode, with a random ID and the start time of each sync. PingAura uses this list to check your pages when it cannot read your sitemap, for example while search engines are discouraged or the site is in maintenance mode. When a sync sends the whole list, PingAura removes the pages it had from an earlier list that are no longer on it.
 * When a fix is applied or undone, your site tells `https://www.pingaura.ai/api/wordpress/fixes/{fix}/applied` or `/reverted`, with a SHA-256 checksum of the applied content.
+* Right after you connect, once an hour, and when you click Sync next to AuraLeads, your site asks `https://www.pingaura.ai/api/wordpress/lead-pages` whether to serve AuraLeads lead pages, and under which path.
 * When you click Disconnect, deactivate the plugin or delete it, your site tells `https://www.pingaura.ai/api/wordpress/disconnect`, and the site ID and secret are deleted.
 
 These requests carry your site ID and a signature made with the site secret. To send them to a different address, define `PINGAURA_AI_APP_URL` in wp-config.php.
+
+**AuraLeads lead pages (optional, off until you turn them on in PingAura).** Requests to your lead pages path, for example `/resources`, are forwarded to the PingAura pages service at a `pingaura.ai` address PingAura names, such as `https://pages.pingaura.ai`, and its answer is sent back to the visitor. Each forwarded request carries the requested path and query, the visitor's IP address, user agent, accepted languages and referring page, and what the visitor submits in a lead form there. Cookies are not forwarded. PingAura stores lead form submissions in your Leads inbox. Lead pages are served only on your site's own address, so a staging or local copy of the site does not serve them or send test leads. Behind Cloudflare, the visitor's address is read from Cloudflare's own header. If your site is behind another CDN or proxy that your host does not unwrap, every visitor may share the CDN's IP address and one lead-form rate limit; return the visitor's real address with the `pingaura_telemetry_client_ip` filter.
 
 You are responsible for having a lawful basis, or your visitors' consent where it is required, to send this data. The plugin adds suggested text to Settings → Privacy, and the `pingaura_telemetry_should_track` filter lets a consent tool turn tracking off for a visitor.
 
@@ -196,6 +199,10 @@ No. Any error is ignored. On most hosts the submission is sent after the visitor
 
 == Changelog ==
 
+= 1.5.0 =
+* Serve AuraLeads lead pages under a path on your own site.
+* Behind Cloudflare, the visitor's IP address is read from Cloudflare's header instead of Cloudflare's own address.
+
 = 1.4.1 =
 * Form leads keep the AI assistant or other source that brought the visitor for 30 minutes after their last page view, not 30 minutes after they arrived, so a lead sent late in a long visit is no longer recorded without a source.
 
@@ -228,6 +235,9 @@ No. Any error is ignored. On most hosts the submission is sent after the visitor
 * First release.
 
 == Upgrade Notice ==
+
+= 1.5.0 =
+Serves AuraLeads lead pages under a path on your own site, once you turn them on in PingAura.
 
 = 1.4.1 =
 Form leads sent late in a long visit keep their source.

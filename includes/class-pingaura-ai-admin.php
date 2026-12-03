@@ -42,6 +42,7 @@ final class PingAura_AI_Admin {
 		add_action( 'admin_post_pingaura_ai_disconnect', array( __CLASS__, 'handle_disconnect' ) );
 		add_action( 'admin_post_pingaura_ai_apply', array( __CLASS__, 'handle_apply' ) );
 		add_action( 'admin_post_pingaura_ai_undo', array( __CLASS__, 'handle_undo' ) );
+		add_action( 'admin_post_pingaura_ai_sync_lead_pages', array( __CLASS__, 'handle_sync_lead_pages' ) );
 		add_filter( 'allowed_redirect_hosts', array( __CLASS__, 'allow_app_host' ) );
 	}
 
@@ -128,6 +129,7 @@ final class PingAura_AI_Admin {
 			self::STYLE_HANDLE,
 			'.pingaura-ai-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:8px 0}'
 			. '.pingaura-ai-bar form{margin:0}'
+			. '.pingaura-ai-bar .pingaura-ai-inline{display:inline-block;margin-left:6px}'
 			. '.pingaura-ai-actions{display:flex;align-items:center;gap:8px}'
 			. '.pingaura-ai-frame{display:block;width:100%;height:calc(100vh - 140px);min-height:560px;border:1px solid #dcdcde;background:#fff}'
 			. '.pingaura-ai-fixes pre{max-height:320px;overflow:auto;white-space:pre-wrap;word-break:break-word;background:#f6f7f7;padding:8px}'
@@ -275,6 +277,21 @@ final class PingAura_AI_Admin {
 	}
 
 	/**
+	 * Fetches the AuraLeads lead pages settings from PingAura now.
+	 */
+	public static function handle_sync_lead_pages() {
+		self::require_capability();
+		check_admin_referer( 'pingaura_ai_sync_lead_pages' );
+
+		$result = PingAura_AI_Lead_Pages::sync();
+		if ( is_wp_error( $result ) ) {
+			self::redirect( self::panel_url(), $result->get_error_message(), 'error' );
+		}
+
+		self::redirect( self::panel_url(), __( 'AuraLeads synced.', 'pingaura-telemetry' ), 'success' );
+	}
+
+	/**
 	 * Renders the panel page: a connect prompt, or the PingAura panel.
 	 */
 	public static function render_panel() {
@@ -322,6 +339,7 @@ final class PingAura_AI_Admin {
 						?>
 						<a href="<?php echo esc_url( self::fixes_url() ); ?>"><?php esc_html_e( 'Apply fixes', 'pingaura-telemetry' ); ?></a>
 						<?php self::pages_sent_line(); ?>
+						<?php self::lead_pages_line(); ?>
 					</span>
 					<span class="pingaura-ai-actions">
 						<a class="button" href="<?php echo esc_url( self::panel_url() ); ?>"><?php esc_html_e( 'Reload', 'pingaura-telemetry' ); ?></a>
@@ -534,6 +552,34 @@ final class PingAura_AI_Admin {
 			);
 			?>
 		</span>
+		<?php
+	}
+
+	/**
+	 * Prints where AuraLeads lead pages are served, with a Sync button.
+	 */
+	private static function lead_pages_line() {
+		$config = PingAura_AI_Lead_Pages::config();
+		?>
+		<br>
+		<span class="description">
+			<?php
+			if ( null !== $config ) {
+				printf(
+					/* translators: %s: address lead pages are served at, such as example.com/resources. */
+					esc_html__( 'AuraLeads: Serving lead pages at %s', 'pingaura-telemetry' ),
+					'<strong>' . esc_html( $config['hostname'] . $config['path_prefix'] ) . '</strong>'
+				);
+			} else {
+				esc_html_e( 'AuraLeads: Not serving lead pages', 'pingaura-telemetry' );
+			}
+			?>
+		</span>
+		<form class="pingaura-ai-inline" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+			<?php wp_nonce_field( 'pingaura_ai_sync_lead_pages' ); ?>
+			<input type="hidden" name="action" value="pingaura_ai_sync_lead_pages">
+			<button class="button button-small"><?php esc_html_e( 'Sync', 'pingaura-telemetry' ); ?></button>
+		</form>
 		<?php
 	}
 

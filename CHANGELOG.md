@@ -2,6 +2,16 @@
 
 All notable changes to this plugin are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.5.0] - 2026-12-02
+
+### Added
+
+- Serve AuraLeads lead pages under a path on your own site.
+
+### Changed
+
+- Behind Cloudflare, the visitor's IP address is read from Cloudflare's header instead of Cloudflare's own address.
+
 ## [1.4.1] - 2026-12-02
 
 ### Fixed
