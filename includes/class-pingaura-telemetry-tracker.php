@@ -25,6 +25,35 @@ defined( 'ABSPATH' ) || exit;
  */
 final class PingAura_Telemetry_Tracker {
 
+	/**
+	 * Cloudflare's published edge ranges (https://www.cloudflare.com/ips/).
+	 * Update when Cloudflare changes them.
+	 */
+	const CLOUDFLARE_RANGES = array(
+		'173.245.48.0/20',
+		'103.21.244.0/22',
+		'103.22.200.0/22',
+		'103.31.4.0/22',
+		'141.101.64.0/18',
+		'108.162.192.0/18',
+		'190.93.240.0/20',
+		'188.114.96.0/20',
+		'197.234.240.0/22',
+		'198.41.128.0/17',
+		'162.158.0.0/15',
+		'104.16.0.0/13',
+		'104.24.0.0/14',
+		'172.64.0.0/13',
+		'131.0.72.0/22',
+		'2400:cb00::/32',
+		'2606:4700::/32',
+		'2803:f800::/32',
+		'2405:b500::/32',
+		'2405:8100::/32',
+		'2a06:98c0::/29',
+		'2c0f:f248::/32',
+	);
+
 	const TEST_COOKIE = 'pingaura_test';
 
 	const REST_NAMESPACE = 'pingaura-telemetry/v1';
@@ -363,8 +392,10 @@ final class PingAura_Telemetry_Tracker {
 	 * REMOTE_ADDR is used when it is a public address. When it is private, the
 	 * site is behind a local proxy, and the last public address in
 	 * X-Forwarded-For is used: entries to its left are supplied by the client
-	 * and cannot be trusted. Behind a CDN such as Cloudflare, use the
-	 * pingaura_telemetry_client_ip filter to read the CDN's own header.
+	 * and cannot be trusted. When that address is one of Cloudflare's, the
+	 * visitor is in CF-Connecting-IP, which Cloudflare sets and a visitor
+	 * cannot. Behind another CDN, use the pingaura_telemetry_client_ip filter
+	 * to read the CDN's own header.
 	 *
 	 * @return string|null
 	 */
@@ -379,6 +410,13 @@ final class PingAura_Telemetry_Tracker {
 					$ip = $candidate;
 					break;
 				}
+			}
+		}
+
+		if ( null !== $ip && self::in_ranges( $ip, self::CLOUDFLARE_RANGES ) ) {
+			$visitor = self::server_value( 'HTTP_CF_CONNECTING_IP' );
+			if ( self::is_public_ip( $visitor ) ) {
+				$ip = $visitor;
 			}
 		}
 
@@ -491,6 +529,40 @@ final class PingAura_Telemetry_Tracker {
 		// Carrier-grade NAT (100.64.0.0/10) is not excluded by the flags before PHP 8.2.
 		$long = ip2long( $ip );
 		return false === $long || ( $long & 0xFFC00000 ) !== ip2long( '100.64.0.0' );
+	}
+
+	/**
+	 * Whether an IP address falls in any of the given CIDR ranges, IPv4 or IPv6.
+	 *
+	 * @param string   $ip     IP address.
+	 * @param string[] $ranges CIDR ranges.
+	 * @return bool
+	 */
+	public static function in_ranges( $ip, array $ranges ) {
+		if ( ! filter_var( $ip, FILTER_VALIDATE_IP ) ) {
+			return false;
+		}
+		$packed = inet_pton( $ip );
+		foreach ( $ranges as $range ) {
+			list( $subnet, $bits ) = explode( '/', $range );
+			$network               = inet_pton( $subnet );
+			if ( false === $network || strlen( $network ) !== strlen( $packed ) ) {
+				continue;
+			}
+			$whole = intdiv( (int) $bits, 8 );
+			$rest  = (int) $bits % 8;
+			if ( substr( $packed, 0, $whole ) !== substr( $network, 0, $whole ) ) {
+				continue;
+			}
+			if ( 0 === $rest ) {
+				return true;
+			}
+			$mask = chr( ( 0xff << ( 8 - $rest ) ) & 0xff );
+			if ( ( $packed[ $whole ] & $mask ) === ( $network[ $whole ] & $mask ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**

@@ -48,6 +48,7 @@ The **PingAura AI** menu (administrators only) holds a Dashboard, a Fixes page a
 - **Dashboard.** Each visit requests a one-hour panel address from `/api/wordpress/panel-session` and shows it in a frame. No long-lived secret reaches the browser.
 - **Fixes.** JSON-LD is printed in `wp_head` on its target path, `llms.txt` is served at `/llms.txt` when no file exists on disk, and robots.txt rules are appended through the `robots_txt` filter after the site's own rules (never while the site discourages indexing). Applied fixes live in the `pingaura_ai_fixes` option; Undo restores what the slot held before.
 - **Page list.** While connected, WP-Cron (`pingaura_ai_sync_pages`) posts the home page and published pages, posts and products (`url`, `title`, `type`; up to 1,000, password-protected ones and addresses with a query string left out, except WordPress's plain permalinks `?p=<id>`, `?page_id=<id>` and `?post_type=<type>&p=<id>`) to `/api/wordpress/pages` in signed requests of up to 100, with `state` (`blog_public`, `maintenance`), the sync's `sync_id` (UUID) and `started_at` (Unix time), and `complete` on the last request when the whole list fit (under 1,000 entries and 10 requests), which lets PingAura remove the pages the list no longer has. It runs a few seconds after connecting, daily, and after `blog_public` changes, so PingAura can audit sites whose sitemap is off. Use the `pingaura_ai_maintenance_mode` filter to report a maintenance plugin WordPress does not detect.
+- **Lead pages.** While connected, the site posts `{}` to `/api/wordpress/lead-pages` right after connecting, hourly (WP-Cron `pingaura_ai_sync_lead_pages`) and on the dashboard's Sync button, and keeps the signed answer in the `pingaura_ai_lead_pages` option (not autoloaded). The answer is used only with a valid response signature, an `https://` origin on `pingaura.ai`, a one-segment path prefix (or `/a`, `/apps`, `/community` or `/tools` plus a handle) and a 64-hex edge key. On `parse_request`, GET, HEAD and POST requests whose path is the prefix or under it are forwarded unchanged to the origin with `X-PA-Tenant`, `X-PA-Origin-Secret`, `X-PA-Client-IP` (the visitor IP, as for telemetry; `X-Forwarded-For` is not sent) and the visitor's `User-Agent`, `Accept`, `Accept-Language`, `Referer` and, for POST, `Content-Type` and a body of up to 64 KB. The status and only `content-type`, `cache-control`, `content-security-policy`, `location` and `x-pa-route` come back. Responses are not cached.
 - **Disconnect** happens on the button, on deactivation (without waiting) and on deletion.
 - Define `PINGAURA_AI_APP_URL` in `wp-config.php` to send the plugin's requests to a different address.
 
@@ -113,12 +114,12 @@ add_filter( 'pingaura_telemetry_crawler_pattern', function () {
 
 ### Visitor IP behind a CDN
 
-The plugin uses `REMOTE_ADDR`, or behind a local proxy the last public address in `X-Forwarded-For`. Behind a CDN that your server does not already unwrap, read the CDN's header. Only do this when every request really comes through that CDN, otherwise visitors can set the header themselves:
+The plugin uses `REMOTE_ADDR`, or behind a local proxy the last public address in `X-Forwarded-For`. When that address is one of Cloudflare's published ranges, it uses Cloudflare's `CF-Connecting-IP` instead, so sites behind Cloudflare need nothing. Behind another CDN that your server does not already unwrap, read that CDN's header. Only do this when every request really comes through that CDN, otherwise visitors can set the header themselves:
 
 ```php
-// Cloudflare: only trust CF-Connecting-IP if the site is reachable through Cloudflare alone.
+// A CDN that sends the visitor's address in True-Client-IP: only trust it if the site is reachable through that CDN alone.
 add_filter( 'pingaura_telemetry_client_ip', function ( $ip ) {
-	$header = $_SERVER['HTTP_CF_CONNECTING_IP'] ?? '';
+	$header = $_SERVER['HTTP_TRUE_CLIENT_IP'] ?? '';
 	return filter_var( $header, FILTER_VALIDATE_IP ) ? $header : $ip;
 } );
 ```

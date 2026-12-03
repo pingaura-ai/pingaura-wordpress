@@ -23,7 +23,9 @@ jobs:
       - name: Syntax check
         run: find . -name '*.php' -not -path './vendor/*' -print0 | xargs -0 -n1 php -l
       - name: Unit tests
-        run: php tests/test-lead-mapper.php
+        run: |
+          php tests/test-lead-mapper.php
+          php tests/test-lead-pages.php
 
   phpcs:
     runs-on: ubuntu-latest

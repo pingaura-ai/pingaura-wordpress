@@ -250,6 +250,25 @@ final class PingAura_AI_Api {
 	}
 
 	/**
+	 * Fetches where to serve AuraLeads lead pages. The response must carry a
+	 * valid signature, or nothing is returned.
+	 *
+	 * @return array|WP_Error Raw config, not yet validated.
+	 */
+	public static function lead_pages() {
+		$response = self::request( 'POST', '/api/wordpress/lead-pages', new stdClass() );
+		$data     = self::decode( $response );
+		if ( is_wp_error( $data ) ) {
+			return $data;
+		}
+		if ( 200 !== (int) wp_remote_retrieve_response_code( $response ) || ! self::verify_response( $response ) ) {
+			return new WP_Error( 'pingaura_ai_signature', __( 'The response from PingAura could not be verified, so lead page settings were not changed.', 'pingaura-telemetry' ) );
+		}
+
+		return $data;
+	}
+
+	/**
 	 * Sends part of the site's page list.
 	 *
 	 * @param array[] $pages    Entries with url, title and type, at most 100.
