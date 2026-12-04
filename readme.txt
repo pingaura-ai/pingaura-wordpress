@@ -4,7 +4,7 @@ Tags: ai visibility, ai traffic, chatgpt, ai crawlers, analytics
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.4.2
+Stable tag: 1.4.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -59,7 +59,7 @@ Turn on "Send form submissions to PingAura Leads" to add every Elementor Pro for
 * A submission without an email address or a phone number is not sent.
 * On most hosts each submission is sent after the visitor gets the form's reply; on others it adds at most about a second. A slow or unreachable PingAura never breaks the form, and Elementor's own actions, such as its email, keep working.
 * The lead records consent as given when the form's acceptance checkbox is ticked, refused when it is left unticked, and unknown when the form has none.
-* To credit the lead to its source, a small script stores where the visit came from in a first-party cookie named `pa_src` for 30 minutes: the referring site's host name and the utm_source, utm_medium and ref tags, never full addresses.
+* To credit the lead to its source, a small script stores where the visit came from in a first-party cookie named `pa_src` for 30 minutes: the referring site's host name and the utm_ campaign tags (utm_source, utm_medium, utm_campaign, utm_term, utm_content) and ref tag, never full addresses.
 
 You need a PingAura API key with the write scope and the Domain ID from PingAura's Domain settings. Without Elementor Pro, nothing is sent.
 
@@ -90,7 +90,7 @@ Data is sent to `https://telemetry.pingaura.ai/v1/events` with your ingest key.
 
 **Contact clicks (optional, off until you save a browser key).** The visitor's browser loads a script from `https://telemetry.pingaura.ai/t.js`. When the visitor clicks a phone, email or WhatsApp link, the browser sends to `https://telemetry.pingaura.ai/v1/browser`: that a click happened and its type (phone, email or WhatsApp), the page URL without its query string, the site or AI assistant that brought the visitor (the referring site's address and the utm_source tag), and your browser key and domain. The phone number, email address and message are not sent. As with any web request, PingAura's server also receives the visitor's IP address and user agent. The script sets no cookies; it stores the landing source in the visitor's browser (local storage) for 30 minutes so a click on a later page is credited to it. The same modes apply: nothing in Off mode, only browsers with test visits turned on in Test mode, and visitors who are not logged in in Live mode.
 
-**Form leads (optional, off by default).** Nothing is sent until you turn on "Send form submissions to PingAura Leads" and save a Leads API key and a Domain ID. From then on, each time a visitor submits an Elementor Pro form with an email address or phone number, your site sends `https://www.pingaura.ai/api/v1/domains/{domainId}/leads`, with your API key: the name, email address, phone number and message the visitor entered, the form's other answers as custom fields (hidden, honeypot, reCAPTCHA, step and HTML fields are left out), whether the visitor ticked the form's acceptance checkbox, a random submission ID, the form's name, the path of the page without its query string, and the source of the visit: which AI assistant brought the visitor (ChatGPT, Claude, Perplexity, Gemini, Copilot, DeepSeek or Grok), or otherwise, for clear cases only, the search engine or social site host name, or that the visit came from an email or a paid campaign. The source is read from the `pa_src` cookie the plugin sets in the visitor's browser for 30 minutes, which holds only the referring site's host name and the utm_source, utm_medium and ref tags. PingAura stores the lead in your Leads inbox and encrypts the contact details.
+**Form leads (optional, off by default).** Nothing is sent until you turn on "Send form submissions to PingAura Leads" and save a Leads API key and a Domain ID. From then on, each time a visitor submits an Elementor Pro form with an email address or phone number, your site sends `https://www.pingaura.ai/api/v1/domains/{domainId}/leads`, with your API key: the name, email address, phone number and message the visitor entered, the form's other answers as custom fields (hidden, honeypot, reCAPTCHA, step and HTML fields are left out), whether the visitor ticked the form's acceptance checkbox, a random submission ID, the form's name, the path of the page without its query string, and the source of the visit: which AI assistant brought the visitor (ChatGPT, Claude, Perplexity, Gemini, Copilot, DeepSeek or Grok), or otherwise, for clear cases only, the search engine or social site host name, or that the visit came from an email or a paid campaign. The source is read from the `pa_src` cookie the plugin sets in the visitor's browser for 30 minutes, which holds only the referring site's host name and the utm_ campaign tags and ref tag. The utm_ tags are also sent with the lead. PingAura stores the lead in your Leads inbox and encrypts the contact details.
 
 **WhatsApp chat links (optional, off by default).** Sends nothing to PingAura. The visitor's browser opens WhatsApp with the page's title and address as the message.
 
@@ -196,6 +196,9 @@ No. Any error is ignored. On most hosts the submission is sent after the visitor
 
 == Changelog ==
 
+= 1.4.3 =
+* Form leads carry the visit's utm_ campaign tags, so the Leads inbox shows which campaign, ad group and ad brought them.
+
 = 1.4.2 =
 * A form lead from a paid click (utm_medium such as cpc) is recorded as paid, not as an AI assistant, even when the ad ran inside ChatGPT.
 
@@ -231,6 +234,9 @@ No. Any error is ignored. On most hosts the submission is sent after the visitor
 * First release.
 
 == Upgrade Notice ==
+
+= 1.4.3 =
+Form leads now carry their utm_ campaign tags.
 
 = 1.4.2 =
 Leads from ChatGPT ads are no longer counted as AI assistant leads.

@@ -256,25 +256,53 @@ final class PingAura_Telemetry_Lead_Mapper {
 			'm' => 'utm_medium',
 			'r' => 'ref',
 			'c' => 'ct-referrer',
+			'a' => 'utm_campaign',
+			't' => 'utm_term',
+			'n' => 'utm_content',
 		);
+		// Campaign, ad group and ad ids can be case sensitive.
+		$keep_case = array( 'a', 't', 'n' );
 
 		foreach ( explode( '&', $cookie ) as $pair ) {
 			$parts = explode( '=', $pair, 2 );
 			if ( 2 !== count( $parts ) ) {
 				continue;
 			}
-			$value = strtolower( rawurldecode( $parts[1] ) );
+			$raw   = rawurldecode( $parts[1] );
+			$value = strtolower( $raw );
 
 			if ( 'h' === $parts[0] ) {
 				if ( 1 === preg_match( '/^[a-z0-9.-]{1,253}$/', $value ) && false !== strpos( $value, '.' ) ) {
 					$result['host'] = $value;
 				}
-			} elseif ( isset( $names[ $parts[0] ] ) && 1 === preg_match( '/^[a-z0-9._-]{1,100}$/', $value ) ) {
-				$result['params'][ $names[ $parts[0] ] ] = $value;
+			} elseif ( isset( $names[ $parts[0] ] ) ) {
+				$kept = in_array( $parts[0], $keep_case, true ) ? $raw : $value;
+				if ( 1 === preg_match( '/^[A-Za-z0-9._-]{1,100}$/', $kept ) ) {
+					$result['params'][ $names[ $parts[0] ] ] = $kept;
+				}
 			}
 		}
 
 		return $result;
+	}
+
+	/**
+	 * The utm_ tags to send with a lead as source_meta.
+	 *
+	 * An all-digit id is dropped: PingAura refuses the whole lead when a
+	 * source_meta value looks like a phone number.
+	 *
+	 * @param array $params Query parameter values, by name.
+	 * @return array<string, string>
+	 */
+	public static function utm_meta( array $params ) {
+		$meta = array();
+		foreach ( $params as $name => $value ) {
+			if ( 0 === strpos( (string) $name, 'utm_' ) && 1 !== preg_match( '/^\+?[\d\s().-]{7,}$/', (string) $value ) ) {
+				$meta[ $name ] = (string) $value;
+			}
+		}
+		return $meta;
 	}
 
 	/**
