@@ -2,6 +2,12 @@
 
 All notable changes to this plugin are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.4.2] - 2026-12-04
+
+### Fixed
+
+- A form lead from a paid click (`utm_medium` such as `cpc`) is recorded as paid, not as an AI assistant, even when the ad ran inside ChatGPT and the referrer is chatgpt.com.
+
 ## [1.4.1] - 2026-12-02
 
 ### Fixed
@@ -89,6 +95,7 @@ All notable changes to this plugin are documented here. The format follows [Keep
 - `pingaura_telemetry_should_track`, `pingaura_telemetry_track_logged_in_users`, `pingaura_telemetry_crawler_pattern` and `pingaura_telemetry_client_ip` filters.
 - Suggested privacy policy text.
 
+[1.4.2]: https://github.com/pingaura-ai/pingaura-wordpress/releases/tag/v1.4.2
 [1.4.1]: https://github.com/pingaura-ai/pingaura-wordpress/releases/tag/v1.4.1
 [1.4.0]: https://github.com/pingaura-ai/pingaura-wordpress/releases/tag/v1.4.0
 [1.3.0]: https://github.com/pingaura-ai/pingaura-wordpress/releases/tag/v1.3.0

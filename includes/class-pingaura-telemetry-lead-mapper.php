@@ -287,6 +287,11 @@ final class PingAura_Telemetry_Lead_Mapper {
 	public static function classify_ai_source( $host, array $params ) {
 		$host = strtolower( (string) $host );
 
+		// A bought click (a ChatGPT ad, say) comes from the same host but is paid, not an AI referral.
+		if ( isset( $params['utm_medium'] ) && in_array( strtolower( (string) $params['utm_medium'] ), self::PAID_MEDIUMS, true ) ) {
+			return 'none';
+		}
+
 		if ( '' !== $host ) {
 			foreach ( self::AI_HOSTS as $rule ) {
 				if ( self::host_matches( $host, $rule[0] ) ) {
