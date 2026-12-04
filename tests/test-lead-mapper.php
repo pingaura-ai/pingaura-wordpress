@@ -398,6 +398,8 @@ check( 'google search is not gemini', 'none', $m::classify_ai_source( 'www.googl
 check( 'utm chatgpt.com', 'chatgpt', $m::classify_ai_source( '', array( 'utm_source' => 'chatgpt.com' ) ) );
 check( 'utm openai', 'chatgpt', $m::classify_ai_source( '', array( 'utm_source' => 'openai' ) ) );
 check( 'utm anthropic', 'claude', $m::classify_ai_source( '', array( 'utm_source' => 'anthropic' ) ) );
+check( 'chatgpt ad click is not ai', 'none', $m::classify_ai_source( 'chatgpt.com', array( 'utm_source' => 'chatgpt', 'utm_medium' => 'cpc' ) ) );
+check( 'chatgpt ad click is paid', array( 'kind' => 'paid', 'name' => 'chatgpt' ), $m::classify_source( 'chatgpt.com', array( 'utm_source' => 'chatgpt', 'utm_medium' => 'cpc' ), 'ellevenmedia.com' ) );
 check( 'ref chatgpt', 'chatgpt', $m::classify_ai_source( '', array( 'ref' => 'chatgpt' ) ) );
 check( 'ct-referrer', 'perplexity', $m::classify_ai_source( '', array( 'ct-referrer' => 'perplexity' ) ) );
 check( 'utm other', 'none', $m::classify_ai_source( '', array( 'utm_source' => 'newsletter' ) ) );

@@ -4,7 +4,7 @@ Tags: ai visibility, ai traffic, chatgpt, ai crawlers, analytics
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.4.1
+Stable tag: 1.4.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -196,6 +196,9 @@ No. Any error is ignored. On most hosts the submission is sent after the visitor
 
 == Changelog ==
 
+= 1.4.2 =
+* A form lead from a paid click (utm_medium such as cpc) is recorded as paid, not as an AI assistant, even when the ad ran inside ChatGPT.
+
 = 1.4.1 =
 * Form leads keep the AI assistant or other source that brought the visitor for 30 minutes after their last page view, not 30 minutes after they arrived, so a lead sent late in a long visit is no longer recorded without a source.
 
@@ -228,6 +231,9 @@ No. Any error is ignored. On most hosts the submission is sent after the visitor
 * First release.
 
 == Upgrade Notice ==
+
+= 1.4.2 =
+Leads from ChatGPT ads are no longer counted as AI assistant leads.
 
 = 1.4.1 =
 Form leads sent late in a long visit keep their source.
