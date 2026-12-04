@@ -4,7 +4,7 @@ Tags: ai visibility, ai traffic, chatgpt, ai crawlers, analytics
 Requires at least: 6.0
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.4.2
+Stable tag: 1.4.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -196,6 +196,9 @@ No. Any error is ignored. On most hosts the submission is sent after the visitor
 
 == Changelog ==
 
+= 1.4.3 =
+* Form leads carry the visit's utm_ campaign tags, so the Leads inbox shows which campaign, ad group and ad brought them.
+
 = 1.4.2 =
 * A form lead from a paid click (utm_medium such as cpc) is recorded as paid, not as an AI assistant, even when the ad ran inside ChatGPT.
 
@@ -231,6 +234,9 @@ No. Any error is ignored. On most hosts the submission is sent after the visitor
 * First release.
 
 == Upgrade Notice ==
+
+= 1.4.3 =
+Form leads now carry their utm_ campaign tags.
 
 = 1.4.2 =
 Leads from ChatGPT ads are no longer counted as AI assistant leads.

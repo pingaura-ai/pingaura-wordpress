@@ -2,6 +2,12 @@
 
 All notable changes to this plugin are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.4.3] - 2026-12-04
+
+### Added
+
+- Form leads carry the visit's utm_ tags (`utm_source`, `utm_medium`, `utm_campaign`, `utm_term`, `utm_content`) in `source_meta`, so the Leads inbox shows which campaign, ad group and ad brought them. Campaign, term and content keep their case. An all-digit id is left out, because PingAura refuses a lead whose source data looks like a phone number.
+
 ## [1.4.2] - 2026-12-04
 
 ### Fixed
@@ -95,6 +101,7 @@ All notable changes to this plugin are documented here. The format follows [Keep
 - `pingaura_telemetry_should_track`, `pingaura_telemetry_track_logged_in_users`, `pingaura_telemetry_crawler_pattern` and `pingaura_telemetry_client_ip` filters.
 - Suggested privacy policy text.
 
+[1.4.3]: https://github.com/pingaura-ai/pingaura-wordpress/releases/tag/v1.4.3
 [1.4.2]: https://github.com/pingaura-ai/pingaura-wordpress/releases/tag/v1.4.2
 [1.4.1]: https://github.com/pingaura-ai/pingaura-wordpress/releases/tag/v1.4.1
 [1.4.0]: https://github.com/pingaura-ai/pingaura-wordpress/releases/tag/v1.4.0

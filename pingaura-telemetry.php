@@ -3,7 +3,7 @@
  * Plugin Name:       PingAura AI: AI Visibility, AI Traffic and Fixes
  * Plugin URI:        https://www.pingaura.ai/docs/ai-traffic/wordpress-setup
  * Description:       See how AI assistants like ChatGPT, Gemini and Perplexity mention your brand, track the AI visits and crawlers you get, and apply suggested fixes.
- * Version:           1.4.2
+ * Version:           1.4.3
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            PingAura AI
@@ -17,7 +17,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'PINGAURA_TELEMETRY_VERSION', '1.4.2' );
+define( 'PINGAURA_TELEMETRY_VERSION', '1.4.3' );
 define( 'PINGAURA_TELEMETRY_FILE', __FILE__ );
 
 require_once __DIR__ . '/includes/class-pingaura-telemetry-settings.php';
