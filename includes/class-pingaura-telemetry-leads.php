@@ -206,8 +206,10 @@ final class PingAura_Telemetry_Leads {
 			$body['custom_fields'] = $lead['custom_fields'];
 		}
 
-		$source              = self::visitor_source();
+		$source = self::visitor_source();
+
 		$body['source_meta'] += PingAura_Telemetry_Lead_Mapper::utm_meta( $source['params'] );
+
 		$own_host          = (string) wp_parse_url( home_url(), PHP_URL_HOST );
 		$body['ai_source'] = PingAura_Telemetry_Lead_Mapper::classify_ai_source( $source['host'], $source['params'] );
 
