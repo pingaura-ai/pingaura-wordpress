@@ -26,6 +26,7 @@ jobs:
         run: |
           php tests/test-lead-mapper.php
           php tests/test-lead-pages.php
+          php tests/test-admin-notices.php
 
   phpcs:
     runs-on: ubuntu-latest

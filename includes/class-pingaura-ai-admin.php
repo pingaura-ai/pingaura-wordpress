@@ -298,12 +298,15 @@ final class PingAura_AI_Admin {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			return;
 		}
+
+		$connected = PingAura_AI_Api::is_connected();
+		$url       = $connected ? PingAura_AI_Api::panel_session() : '';
 		?>
 		<div class="wrap">
 			<h1><?php esc_html_e( 'PingAura AI', 'pingaura-telemetry' ); ?></h1>
-			<?php self::print_notice(); ?>
+			<?php self::print_notice( $url ); ?>
 
-			<?php if ( ! PingAura_AI_Api::is_connected() ) : ?>
+			<?php if ( ! $connected ) : ?>
 				<p><?php esc_html_e( 'Connect this site to PingAura to see how AI assistants such as ChatGPT, Gemini and Perplexity mention your brand, check your pages for problems that keep them out of AI answers, and apply suggested fixes from WordPress.', 'pingaura-telemetry' ); ?></p>
 				<p><?php esc_html_e( 'You will sign in to PingAura, or create a free account, and approve the connection. PingAura then checks this site to confirm you manage it. Nothing on your site changes until you apply a fix yourself.', 'pingaura-telemetry' ); ?></p>
 				<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
@@ -322,12 +325,13 @@ final class PingAura_AI_Admin {
 					?>
 				</p>
 			<?php else : ?>
-				<?php $url = PingAura_AI_Api::panel_session(); ?>
 				<div class="pingaura-ai-bar">
 					<span>
 						<?php
 						$site = PingAura_AI_Api::site();
-						if ( '' !== $site['domain'] ) {
+						if ( is_wp_error( $url ) && 'pingaura_ai_http_401' === $url->get_error_code() ) {
+							esc_html_e( 'Not connected.', 'pingaura-telemetry' );
+						} elseif ( '' !== $site['domain'] ) {
 							printf(
 								/* translators: %s: domain name. */
 								esc_html__( 'Connected as %s.', 'pingaura-telemetry' ),
@@ -372,7 +376,7 @@ final class PingAura_AI_Admin {
 		?>
 		<div class="wrap pingaura-ai-fixes">
 			<h1><?php esc_html_e( 'Fixes', 'pingaura-telemetry' ); ?></h1>
-			<?php self::print_notice(); ?>
+			<?php self::print_notice( $fixes ); ?>
 
 			<p><?php esc_html_e( 'PingAura suggests these changes to help AI assistants understand and cite your site. Nothing changes until you click Apply, and Undo puts things back as they were. Fixes are added through WordPress; your theme and files are not edited.', 'pingaura-telemetry' ); ?></p>
 
@@ -694,14 +698,20 @@ final class PingAura_AI_Admin {
 	}
 
 	/**
-	 * Prints and clears the one-time notice.
+	 * Prints and clears the one-time notice, unless the page's own error already says the same.
+	 *
+	 * @param mixed $answer What PingAura answered for this page.
 	 */
-	private static function print_notice() {
+	private static function print_notice( $answer ) {
 		$notice = get_transient( self::notice_key() );
 		if ( ! is_array( $notice ) || empty( $notice['message'] ) ) {
 			return;
 		}
 		delete_transient( self::notice_key() );
+
+		if ( is_wp_error( $answer ) && $answer->get_error_message() === $notice['message'] ) {
+			return;
+		}
 
 		$type = isset( $notice['type'] ) && in_array( $notice['type'], array( 'success', 'warning', 'error', 'info' ), true ) ? $notice['type'] : 'info';
 		printf(

@@ -202,6 +202,7 @@ No. Any error is ignored. On most hosts the submission is sent after the visitor
 = 1.5.0 =
 * Serve AuraLeads lead pages under a path on your own site.
 * Behind Cloudflare, the visitor's IP address is read from Cloudflare's header instead of Cloudflare's own address.
+* After the site is disconnected in PingAura, the plugin says so once instead of twice, and no longer shows "Connected as".
 
 = 1.4.3 =
 * Form leads carry the visit's utm_ campaign tags, so the Leads inbox shows which campaign, ad group and ad brought them.
