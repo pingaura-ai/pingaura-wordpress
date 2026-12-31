@@ -382,6 +382,47 @@ check(
 	$m::parse_source_cookie( 'h=https://evil/x&s=<script>&z=1' )
 );
 
+check(
+	'cookie keeps campaign tags, with their case',
+	array(
+		'host'   => 'chatgpt.com',
+		'params' => array(
+			'utm_source'   => 'chatgpt',
+			'utm_medium'   => 'cpc',
+			'utm_campaign' => 'Cmp_AbC',
+			'utm_term'     => 'adgrp_1',
+			'utm_content'  => 'Ad.9',
+		),
+	),
+	$m::parse_source_cookie( 'h=chatgpt.com&s=chatgpt&m=cpc&a=Cmp_AbC&t=adgrp_1&n=Ad.9' )
+);
+check(
+	'utm meta keeps utm tags only',
+	array(
+		'utm_source'   => 'chatgpt',
+		'utm_medium'   => 'cpc',
+		'utm_campaign' => 'Cmp_AbC',
+	),
+	$m::utm_meta(
+		array(
+			'utm_source'   => 'chatgpt',
+			'utm_medium'   => 'cpc',
+			'utm_campaign' => 'Cmp_AbC',
+			'ref'          => 'x',
+		)
+	)
+);
+check(
+	'utm meta drops a phone-like id, which the API would refuse with the whole lead',
+	array( 'utm_source' => 'google' ),
+	$m::utm_meta(
+		array(
+			'utm_source'   => 'google',
+			'utm_campaign' => '1234567890',
+		)
+	)
+);
+
 // AI sources.
 check( 'chatgpt host', 'chatgpt', $m::classify_ai_source( 'chatgpt.com', array() ) );
 check( 'chat.openai.com', 'chatgpt', $m::classify_ai_source( 'chat.openai.com', array() ) );
@@ -398,6 +439,8 @@ check( 'google search is not gemini', 'none', $m::classify_ai_source( 'www.googl
 check( 'utm chatgpt.com', 'chatgpt', $m::classify_ai_source( '', array( 'utm_source' => 'chatgpt.com' ) ) );
 check( 'utm openai', 'chatgpt', $m::classify_ai_source( '', array( 'utm_source' => 'openai' ) ) );
 check( 'utm anthropic', 'claude', $m::classify_ai_source( '', array( 'utm_source' => 'anthropic' ) ) );
+check( 'chatgpt ad click is not ai', 'none', $m::classify_ai_source( 'chatgpt.com', array( 'utm_source' => 'chatgpt', 'utm_medium' => 'cpc' ) ) );
+check( 'chatgpt ad click is paid', array( 'kind' => 'paid', 'name' => 'chatgpt' ), $m::classify_source( 'chatgpt.com', array( 'utm_source' => 'chatgpt', 'utm_medium' => 'cpc' ), 'ellevenmedia.com' ) );
 check( 'ref chatgpt', 'chatgpt', $m::classify_ai_source( '', array( 'ref' => 'chatgpt' ) ) );
 check( 'ct-referrer', 'perplexity', $m::classify_ai_source( '', array( 'ct-referrer' => 'perplexity' ) ) );
 check( 'utm other', 'none', $m::classify_ai_source( '', array( 'utm_source' => 'newsletter' ) ) );

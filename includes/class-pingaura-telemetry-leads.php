@@ -206,7 +206,10 @@ final class PingAura_Telemetry_Leads {
 			$body['custom_fields'] = $lead['custom_fields'];
 		}
 
-		$source            = self::visitor_source();
+		$source = self::visitor_source();
+
+		$body['source_meta'] += PingAura_Telemetry_Lead_Mapper::utm_meta( $source['params'] );
+
 		$own_host          = (string) wp_parse_url( home_url(), PHP_URL_HOST );
 		$body['ai_source'] = PingAura_Telemetry_Lead_Mapper::classify_ai_source( $source['host'], $source['params'] );
 
@@ -250,15 +253,17 @@ final class PingAura_Telemetry_Leads {
 		$script = '(function(c){try{'
 			. 'if(c.src){'
 			. "var cl=function(v){return String(v||'').toLowerCase().replace(/[^a-z0-9._-]/g,'_').slice(0,60);};"
+			. "var ck=function(v){return String(v||'').replace(/[^A-Za-z0-9._-]/g,'_').slice(0,60);};"
 			. "var h='';try{if(document.referrer){h=new URL(document.referrer).hostname.toLowerCase().replace(/^www\\./,'');}}catch(e){}"
 			. "if(h===c.host){h='';}"
 			. 'var q=new URLSearchParams(location.search);'
-			. "var v={h:h.replace(/[^a-z0-9.-]/g,'').slice(0,100),s:cl(q.get('utm_source')),m:cl(q.get('utm_medium')),r:cl(q.get('ref')),c:cl(q.get('ct-referrer'))};"
-			. 'var p=[];for(var k in v){if(v[k]){p.push(k+\'=\'+v[k]);}}'
+			. "var v={h:h.replace(/[^a-z0-9.-]/g,'').slice(0,100),s:cl(q.get('utm_source')),m:cl(q.get('utm_medium')),r:cl(q.get('ref')),c:cl(q.get('ct-referrer')),a:ck(q.get('utm_campaign')),t:ck(q.get('utm_term')),n:ck(q.get('utm_content'))};"
+			// Campaign tags come last, so the cookie drops them first when it would grow too long.
+			. "var p=[],n=0;for(var k in v){var x=k+'='+v[k];if(v[k]&&n+x.length<380){p.push(x);n+=x.length+1;}}"
 			. "var old=document.cookie.match(new RegExp('(?:^|;\\\\s*)'+c.cookie+'=([^;]*)'));"
 			. "var at=';path=/;max-age=1800;samesite=lax'+(location.protocol==='https:'?';secure':'');"
 			// A new tagged arrival replaces the source; any other page view keeps it for another 30 minutes.
-			. "document.cookie=c.cookie+'='+(p.length||!old?encodeURIComponent(p.join('&').slice(0,200)):old[1])+at;"
+			. "document.cookie=c.cookie+'='+(p.length||!old?encodeURIComponent(p.join('&')):old[1])+at;"
 			. '}'
 			. 'if(c.wa){'
 			. "document.addEventListener('click',function(e){try{"
