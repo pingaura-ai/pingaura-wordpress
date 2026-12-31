@@ -42,6 +42,7 @@ final class PingAura_AI_Admin {
 		add_action( 'admin_post_pingaura_ai_disconnect', array( __CLASS__, 'handle_disconnect' ) );
 		add_action( 'admin_post_pingaura_ai_apply', array( __CLASS__, 'handle_apply' ) );
 		add_action( 'admin_post_pingaura_ai_undo', array( __CLASS__, 'handle_undo' ) );
+		add_action( 'admin_post_pingaura_ai_sync_lead_pages', array( __CLASS__, 'handle_sync_lead_pages' ) );
 		add_filter( 'allowed_redirect_hosts', array( __CLASS__, 'allow_app_host' ) );
 	}
 
@@ -128,6 +129,7 @@ final class PingAura_AI_Admin {
 			self::STYLE_HANDLE,
 			'.pingaura-ai-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:8px 0}'
 			. '.pingaura-ai-bar form{margin:0}'
+			. '.pingaura-ai-bar .pingaura-ai-inline{display:inline-block;margin-left:6px}'
 			. '.pingaura-ai-actions{display:flex;align-items:center;gap:8px}'
 			. '.pingaura-ai-frame{display:block;width:100%;height:calc(100vh - 140px);min-height:560px;border:1px solid #dcdcde;background:#fff}'
 			. '.pingaura-ai-fixes pre{max-height:320px;overflow:auto;white-space:pre-wrap;word-break:break-word;background:#f6f7f7;padding:8px}'
@@ -275,18 +277,36 @@ final class PingAura_AI_Admin {
 	}
 
 	/**
+	 * Fetches the AuraLeads lead pages settings from PingAura now.
+	 */
+	public static function handle_sync_lead_pages() {
+		self::require_capability();
+		check_admin_referer( 'pingaura_ai_sync_lead_pages' );
+
+		$result = PingAura_AI_Lead_Pages::sync();
+		if ( is_wp_error( $result ) ) {
+			self::redirect( self::panel_url(), $result->get_error_message(), 'error' );
+		}
+
+		self::redirect( self::panel_url(), __( 'AuraLeads synced.', 'pingaura-telemetry' ), 'success' );
+	}
+
+	/**
 	 * Renders the panel page: a connect prompt, or the PingAura panel.
 	 */
 	public static function render_panel() {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			return;
 		}
+
+		$connected = PingAura_AI_Api::is_connected();
+		$url       = $connected ? PingAura_AI_Api::panel_session() : '';
 		?>
 		<div class="wrap">
 			<h1><?php esc_html_e( 'PingAura AI', 'pingaura-telemetry' ); ?></h1>
-			<?php self::print_notice(); ?>
+			<?php self::print_notice( $url ); ?>
 
-			<?php if ( ! PingAura_AI_Api::is_connected() ) : ?>
+			<?php if ( ! $connected ) : ?>
 				<p><?php esc_html_e( 'Connect this site to PingAura to see how AI assistants such as ChatGPT, Gemini and Perplexity mention your brand, check your pages for problems that keep them out of AI answers, and apply suggested fixes from WordPress.', 'pingaura-telemetry' ); ?></p>
 				<p><?php esc_html_e( 'You will sign in to PingAura, or create a free account, and approve the connection. PingAura then checks this site to confirm you manage it. Nothing on your site changes until you apply a fix yourself.', 'pingaura-telemetry' ); ?></p>
 				<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
@@ -305,12 +325,13 @@ final class PingAura_AI_Admin {
 					?>
 				</p>
 			<?php else : ?>
-				<?php $url = PingAura_AI_Api::panel_session(); ?>
 				<div class="pingaura-ai-bar">
 					<span>
 						<?php
 						$site = PingAura_AI_Api::site();
-						if ( '' !== $site['domain'] ) {
+						if ( is_wp_error( $url ) && 'pingaura_ai_http_401' === $url->get_error_code() ) {
+							esc_html_e( 'Not connected.', 'pingaura-telemetry' );
+						} elseif ( '' !== $site['domain'] ) {
 							printf(
 								/* translators: %s: domain name. */
 								esc_html__( 'Connected as %s.', 'pingaura-telemetry' ),
@@ -322,6 +343,7 @@ final class PingAura_AI_Admin {
 						?>
 						<a href="<?php echo esc_url( self::fixes_url() ); ?>"><?php esc_html_e( 'Apply fixes', 'pingaura-telemetry' ); ?></a>
 						<?php self::pages_sent_line(); ?>
+						<?php self::lead_pages_line(); ?>
 					</span>
 					<span class="pingaura-ai-actions">
 						<a class="button" href="<?php echo esc_url( self::panel_url() ); ?>"><?php esc_html_e( 'Reload', 'pingaura-telemetry' ); ?></a>
@@ -354,7 +376,7 @@ final class PingAura_AI_Admin {
 		?>
 		<div class="wrap pingaura-ai-fixes">
 			<h1><?php esc_html_e( 'Fixes', 'pingaura-telemetry' ); ?></h1>
-			<?php self::print_notice(); ?>
+			<?php self::print_notice( $fixes ); ?>
 
 			<p><?php esc_html_e( 'PingAura suggests these changes to help AI assistants understand and cite your site. Nothing changes until you click Apply, and Undo puts things back as they were. Fixes are added through WordPress; your theme and files are not edited.', 'pingaura-telemetry' ); ?></p>
 
@@ -538,6 +560,34 @@ final class PingAura_AI_Admin {
 	}
 
 	/**
+	 * Prints where AuraLeads lead pages are served, with a Sync button.
+	 */
+	private static function lead_pages_line() {
+		$config = PingAura_AI_Lead_Pages::config();
+		?>
+		<br>
+		<span class="description">
+			<?php
+			if ( null !== $config ) {
+				printf(
+					/* translators: %s: address lead pages are served at, such as example.com/resources. */
+					esc_html__( 'AuraLeads: Serving lead pages at %s', 'pingaura-telemetry' ),
+					'<strong>' . esc_html( $config['hostname'] . $config['path_prefix'] ) . '</strong>'
+				);
+			} else {
+				esc_html_e( 'AuraLeads: Not serving lead pages', 'pingaura-telemetry' );
+			}
+			?>
+		</span>
+		<form class="pingaura-ai-inline" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+			<?php wp_nonce_field( 'pingaura_ai_sync_lead_pages' ); ?>
+			<input type="hidden" name="action" value="pingaura_ai_sync_lead_pages">
+			<button class="button button-small"><?php esc_html_e( 'Sync', 'pingaura-telemetry' ); ?></button>
+		</form>
+		<?php
+	}
+
+	/**
 	 * Prints an Apply or Undo button.
 	 *
 	 * @param string $action apply or undo.
@@ -648,14 +698,20 @@ final class PingAura_AI_Admin {
 	}
 
 	/**
-	 * Prints and clears the one-time notice.
+	 * Prints and clears the one-time notice, unless the page's own error already says the same.
+	 *
+	 * @param mixed $answer What PingAura answered for this page.
 	 */
-	private static function print_notice() {
+	private static function print_notice( $answer ) {
 		$notice = get_transient( self::notice_key() );
 		if ( ! is_array( $notice ) || empty( $notice['message'] ) ) {
 			return;
 		}
 		delete_transient( self::notice_key() );
+
+		if ( is_wp_error( $answer ) && $answer->get_error_message() === $notice['message'] ) {
+			return;
+		}
 
 		$type = isset( $notice['type'] ) && in_array( $notice['type'], array( 'success', 'warning', 'error', 'info' ), true ) ? $notice['type'] : 'info';
 		printf(

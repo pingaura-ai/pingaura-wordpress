@@ -2,6 +2,21 @@
 
 All notable changes to this plugin are documented here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.5.0] - 2026-12-31
+
+### Added
+
+- Serve AuraLeads lead pages under a path on your own site. They need pretty permalinks (Settings → Permalinks).
+- The suggested privacy policy text covers lead pages.
+
+### Changed
+
+- Behind Cloudflare, the visitor's IP address is read from Cloudflare's header instead of Cloudflare's own address.
+
+### Fixed
+
+- After the site is disconnected in PingAura, the PingAura AI and Fixes pages say so once instead of twice, and no longer show "Connected as".
+
 ## [1.4.3] - 2026-12-04
 
 ### Added

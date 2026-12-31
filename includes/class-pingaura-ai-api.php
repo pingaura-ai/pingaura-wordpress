@@ -250,6 +250,25 @@ final class PingAura_AI_Api {
 	}
 
 	/**
+	 * Fetches where to serve AuraLeads lead pages. The response must carry a
+	 * valid signature, or nothing is returned.
+	 *
+	 * @return array|WP_Error Raw config, not yet validated.
+	 */
+	public static function lead_pages() {
+		$response = self::request( 'POST', '/api/wordpress/lead-pages', new stdClass() );
+		$data     = self::decode( $response );
+		if ( is_wp_error( $data ) ) {
+			return $data;
+		}
+		if ( 200 !== (int) wp_remote_retrieve_response_code( $response ) || ! self::verify_response( $response ) ) {
+			return new WP_Error( 'pingaura_ai_signature', __( 'The response from PingAura could not be verified, so lead page settings were not changed.', 'pingaura-telemetry' ) );
+		}
+
+		return $data;
+	}
+
+	/**
 	 * Sends part of the site's page list.
 	 *
 	 * @param array[] $pages    Entries with url, title and type, at most 100.
@@ -477,14 +496,17 @@ final class PingAura_AI_Api {
 		}
 
 		if ( $code < 200 || $code >= 300 ) {
-			$error = is_array( $data ) && isset( $data['error'] ) && is_string( $data['error'] ) ? sanitize_key( $data['error'] ) : '';
-			return new WP_Error(
-				'pingaura_ai_http_' . $code,
-				sprintf(
+			$error   = is_array( $data ) && isset( $data['error'] ) && is_string( $data['error'] ) ? sanitize_key( $data['error'] ) : '';
+			$message = 'clock_skew' === $error
+				? __( 'Your server\'s clock is more than 5 minutes wrong, so PingAura cannot check this site\'s requests. Ask your host to correct the time.', 'pingaura-telemetry' )
+				: sprintf(
 					/* translators: %s: HTTP status code and error code from PingAura. */
 					__( 'PingAura replied: %s', 'pingaura-telemetry' ),
 					trim( $code . ' ' . $error )
-				),
+				);
+			return new WP_Error(
+				'pingaura_ai_http_' . $code,
+				$message,
 				array(
 					'status' => $code,
 					'error'  => $error,
