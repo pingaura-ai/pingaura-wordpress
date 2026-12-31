@@ -6,7 +6,8 @@ All notable changes to this plugin are documented here. The format follows [Keep
 
 ### Added
 
-- Serve AuraLeads lead pages under a path on your own site.
+- Serve AuraLeads lead pages under a path on your own site. They need pretty permalinks (Settings → Permalinks).
+- The suggested privacy policy text covers lead pages.
 
 ### Changed
 

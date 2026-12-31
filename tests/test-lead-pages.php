@@ -8,8 +8,9 @@
 define( 'ABSPATH', __DIR__ . '/' );
 
 // Just enough WordPress for the helpers and sync() to run outside it.
-$GLOBALS['pa_options']  = array();
-$GLOBALS['pa_response'] = null;
+$GLOBALS['pa_options']   = array();
+$GLOBALS['pa_response']  = null;
+$GLOBALS['pa_connected'] = true;
 
 /**
  * Stands in for WordPress's status text table, which stops at 511.
@@ -89,15 +90,108 @@ function get_option( $name ) {
 /**
  * Stub.
  *
- * @param string $name  Option.
- * @param mixed  $value Value.
+ * @param string    $name     Option.
+ * @param mixed     $value    Value.
+ * @param bool|null $autoload Autoload.
  */
-function update_option( $name, $value ) {
-	$GLOBALS['pa_options'][ $name ] = $value;
+function update_option( $name, $value, $autoload = null ) {
+	$GLOBALS['pa_options'][ $name ]  = $value;
+	$GLOBALS['pa_autoload'][ $name ] = $autoload;
 }
 
 /** Stub. */
 function wp_unschedule_hook() {}
+
+/** Stub: already scheduled. */
+function wp_next_scheduled() {
+	return 1;
+}
+
+/**
+ * Stub.
+ *
+ * @param string $name Transient.
+ * @return mixed
+ */
+function get_transient( $name ) {
+	return get_option( $name );
+}
+
+/**
+ * Stub.
+ *
+ * @param string $name  Transient.
+ * @param mixed  $value Value.
+ */
+function set_transient( $name, $value ) {
+	update_option( $name, $value );
+}
+
+/**
+ * Stub.
+ *
+ * @param string $name Transient.
+ */
+function delete_transient( $name ) {
+	unset( $GLOBALS['pa_options'][ $name ] );
+}
+
+/**
+ * Stub.
+ *
+ * @return string
+ */
+function home_url() {
+	return $GLOBALS['pa_home'];
+}
+
+/**
+ * Stub.
+ *
+ * @param string $url       URL.
+ * @param int    $component Component.
+ * @return mixed
+ */
+function wp_parse_url( $url, $component = -1 ) {
+	return parse_url( $url, $component );
+}
+
+/** Stub. */
+function is_admin() {
+	return false;
+}
+
+/** Stub. */
+function wp_doing_ajax() {
+	return false;
+}
+
+/** Stub. */
+function wp_doing_cron() {
+	return false;
+}
+
+/**
+ * Stub.
+ *
+ * @param string $value Value.
+ * @return string
+ */
+function sanitize_key( $value ) {
+	return strtolower( $value );
+}
+
+/**
+ * Records what would go to the pages service, and stops there: proxy() exits once it has an answer.
+ *
+ * @param string $url  URL.
+ * @param array  $args Arguments.
+ * @throws Exception Always.
+ */
+function wp_remote_request( $url, $args ) {
+	$GLOBALS['pa_sent'] = array( $url, $args );
+	throw new Exception( 'sent' );
+}
 
 /** The PingAura API, answering what the test sets. */
 final class PingAura_AI_Api {
@@ -107,7 +201,7 @@ final class PingAura_AI_Api {
 	 * @return bool
 	 */
 	public static function is_connected() {
-		return true;
+		return $GLOBALS['pa_connected'];
 	}
 
 	/**
@@ -196,6 +290,12 @@ check( 'two-segment parent', false, $l::matches_path( '/apps', '/apps/brand' ) )
 check( 'raw space', false, $l::matches_path( '/resources/a b', '/resources' ) );
 check( 'newline', false, $l::matches_path( "/resources/a\r\nX-Evil: 1", '/resources' ) );
 check( 'empty prefix', false, $l::matches_path( '/resources', '' ) );
+// The HTTP client resolves these before sending, which would leave the prefix.
+check( 'dot segments', false, $l::matches_path( '/resources/../_x/lead', '/resources' ) );
+check( 'encoded dot segments', false, $l::matches_path( '/resources/%2e%2E/healthz', '/resources' ) );
+check( 'dot segments at the end', false, $l::matches_path( '/resources/..?a=1', '/resources' ) );
+check( 'dots in a name', true, $l::matches_path( '/resources/sitemap.xml', '/resources' ) );
+check( 'dots in the query', true, $l::matches_path( '/resources/page?next=/../x', '/resources' ) );
 
 // Config validation.
 $valid = array(
@@ -232,14 +332,14 @@ $bad = array(
 	'origin with newline'       => array( 'origin' => "https://pages.pingaura.ai\n" ),
 	'upper-case prefix'         => array( 'path_prefix' => '/Resources' ),
 	'prefix with slash'         => array( 'path_prefix' => '/resources/' ),
-	'two segments'              => array( 'path_prefix' => '/resources/guides' ),
+	'four segments'             => array( 'path_prefix' => '/a/b/c/d' ),
 	'empty prefix'              => array( 'path_prefix' => '' ),
 	'root prefix'               => array( 'path_prefix' => '/' ),
 	'leading dash'              => array( 'path_prefix' => '/-resources' ),
 	'double dash'               => array( 'path_prefix' => '/lead--pages' ),
-	'unknown two-segment'       => array( 'path_prefix' => '/x/brand' ),
+	'underscore outside shopify' => array( 'path_prefix' => '/x/brand_shop' ),
 	'two-segment without slug'  => array( 'path_prefix' => '/apps/' ),
-	'two-segment slug too long' => array( 'path_prefix' => '/a/' . str_repeat( 'b', 31 ) ),
+	'two-segment slug too long' => array( 'path_prefix' => '/a/b_' . str_repeat( 'b', 29 ) ),
 	'prefix with newline'       => array( 'path_prefix' => "/resources\n" ),
 	'short key'                 => array( 'edge_key' => str_repeat( 'a', 63 ) ),
 	'long key'                  => array( 'edge_key' => str_repeat( 'a', 65 ) ),
@@ -254,6 +354,9 @@ foreach ( $bad as $name => $override ) {
 
 $good = array(
 	'dashed prefix'          => array( 'path_prefix' => '/lead-pages' ),
+	// What PingAura lets a customer pick, also for a site tracked as brand.com/shop.
+	'two segments'           => array( 'path_prefix' => '/shop/resources' ),
+	'three segments'         => array( 'path_prefix' => '/en/lead-pages/b2b' ),
 	'shopify app proxy'      => array( 'path_prefix' => '/apps/brand_shop-1' ),
 	'shopify community'      => array( 'path_prefix' => '/community/a' ),
 	'two-segment 30 chars'   => array( 'path_prefix' => '/tools/' . str_repeat( 'b', 30 ) ),
@@ -265,8 +368,6 @@ foreach ( $good as $name => $override ) {
 	check( $name, true, null !== $l::validate_config( array_merge( $valid, $override ) ) );
 }
 check( 'hostname lower-cased', 'brand.com', $l::validate_config( array_merge( $valid, array( 'hostname' => 'Brand.COM' ) ) )['hostname'] );
-
-// Visitor IP header: X-PA-Client-IP only, never X-Forwarded-For.
 
 // Response header allowlist.
 check(
@@ -318,17 +419,53 @@ check( 'drops the honeypot link', false, strpos( $clean, 'cdn-cgi/l/trap' ) );
 check( 'keeps our own links', true, false !== strpos( $clean, '<a href="/resources/other">Other</a>' ) );
 check( 'keeps the content', true, false !== strpos( $clean, '<h1>Best CRM</h1>' ) );
 
-// Same site, as serve() compares it: a staging or local copy must not serve the live pages.
-$s       = 'PingAura_Telemetry_Settings';
-$is_same = static function ( $home, $hostname ) use ( $s ) {
-	return $s::normalize_domain( $home ) === $s::normalize_domain( $hostname );
+// serve(): what goes to the pages service, or null when WordPress answers itself.
+$serve = static function ( $home, $server ) use ( $l, $valid ) {
+	$GLOBALS['pa_options'] = array( $l::OPTION => $valid );
+	$GLOBALS['pa_home']    = $home;
+	$GLOBALS['pa_sent']    = null;
+	$_SERVER               = $server + array(
+		'REQUEST_METHOD' => 'GET',
+		'REMOTE_ADDR'    => '203.0.113.7',
+	);
+	try {
+		$l::serve( (object) array( 'query_vars' => array() ) );
+	} catch ( Exception $e ) {
+		unset( $e );
+	}
+	$_SERVER = array();
+	return $GLOBALS['pa_sent'];
 };
-check( 'same host', true, $is_same( 'brand.com', 'brand.com' ) );
-check( 'www either way', true, $is_same( 'www.brand.com', 'brand.com' ) );
-check( 'case', true, $is_same( 'Brand.COM', 'brand.com' ) );
-check( 'staging copy', false, $is_same( 'staging.brand.com', 'brand.com' ) );
-check( 'local copy', false, $is_same( 'brand.local', 'brand.com' ) );
-check( 'no host', false, $is_same( '', 'brand.com' ) );
+$page  = array( 'REQUEST_URI' => '/resources/page?a=1' );
+$sent  = $serve(
+	'https://www.brand.com',
+	$page + array(
+		'HTTP_COOKIE'          => 'wordpress_logged_in=1',
+		'HTTP_AUTHORIZATION'   => 'Basic abc',
+		'HTTP_X_FORWARDED_FOR' => '6.6.6.6',
+		'HTTP_X_PA_TENANT'     => 'other.com',
+		'HTTP_REFERER'         => 'https://chatgpt.com/',
+	)
+);
+check( 'forwards the address unchanged', 'https://pages.pingaura.ai/resources/page?a=1', $sent[0] );
+check(
+	'forwards only these headers, no cookies or logins',
+	array(
+		'X-PA-Tenant'        => 'brand.com',
+		'X-PA-Origin-Secret' => $valid['edge_key'],
+		'X-PA-Client-IP'     => '203.0.113.7',
+		'Referer'            => 'https://chatgpt.com/',
+	),
+	$sent[1]['headers']
+);
+check( 'leaves other pages to WordPress', null, $serve( 'https://brand.com', array( 'REQUEST_URI' => '/about' ) ) );
+// A copy of the site has the same settings; its test leads would reach the live inbox.
+check( 'staging copy', null, $serve( 'https://staging.brand.com', $page ) );
+check( 'local copy', null, $serve( 'http://brand.local', $page ) );
+// A sync still waiting for its answer when the site disconnects stores the settings again afterwards.
+$GLOBALS['pa_connected'] = false;
+check( 'disconnected while a sync was running', null, $serve( 'https://brand.com', $page ) );
+$GLOBALS['pa_connected'] = true;
 
 // Failing fast: only after several failures, and never for a form submission.
 check( 'one failure still tries', false, $l::fail_fast( 'GET', 1 ) );
@@ -336,6 +473,14 @@ check( 'two failures still try', false, $l::fail_fast( 'GET', 2 ) );
 check( 'three failures fail fast', true, $l::fail_fast( 'GET', 3 ) );
 check( 'head fails fast too', true, $l::fail_fast( 'HEAD', 5 ) );
 check( 'a form submission always tries', false, $l::fail_fast( 'POST', 10 ) );
+
+// Only failures in a row count: a busy site always has a few timeouts between good answers.
+$GLOBALS['pa_options'] = array();
+$l::count_result( true, 0 );
+$l::count_result( true, 1 );
+check( 'failures add up', 2, get_transient( $l::DOWN_TRANSIENT ) );
+$l::count_result( false, 2 );
+check( 'an answer starts the count again', false, get_transient( $l::DOWN_TRANSIENT ) );
 
 // sync(): an outage keeps what was stored; PingAura turning pages off is obeyed.
 $GLOBALS['pa_options'][ $l::OPTION ] = $valid;
@@ -359,6 +504,12 @@ check( 'off means not serving', null, $l::config() );
 $GLOBALS['pa_response'] = array_merge( $valid, array( 'origin' => 'https://evil.example.com' ) );
 check( 'unusable answer is refused', true, is_wp_error( $l::sync() ) );
 check( 'unusable answer turns pages off', null, $l::config() );
+// Read on every page view, so it comes with the options WordPress loads anyway.
+check( 'settings are autoloaded', true, $GLOBALS['pa_autoload'][ $l::OPTION ] );
+
+$GLOBALS['pa_options'] = array();
+$l::maybe_schedule();
+check( 'a site that never connected gets the off value', array( 'enabled' => false ), get_option( $l::OPTION ) );
 
 // Visitor IP behind Cloudflare: CF-Connecting-IP only when the request came from Cloudflare.
 $t = 'PingAura_Telemetry_Tracker';

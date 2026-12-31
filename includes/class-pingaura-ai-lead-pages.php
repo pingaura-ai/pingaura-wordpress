@@ -30,12 +30,12 @@ final class PingAura_AI_Lead_Pages {
 	// A form submission gets longer: timing out after the lead was saved would invite a duplicate.
 	const POST_TIMEOUT_SECONDS = 10;
 
-	// After this many failed requests within DOWN_SECONDS, lead pages answer 503 at once instead of each holding a PHP worker for the timeout.
+	// After this many failed requests in a row, lead pages answer 503 at once for DOWN_SECONDS instead of each holding a PHP worker for the timeout.
 	const DOWN_AFTER_FAILURES = 3;
 
 	const DOWN_SECONDS = 30;
 
-	// Counts recent failed requests.
+	// Counts failed requests in a row.
 	const DOWN_TRANSIENT = 'pingaura_ai_lead_pages_failures';
 
 	const MAX_BODY_BYTES = 65536;
@@ -82,6 +82,10 @@ final class PingAura_AI_Lead_Pages {
 	 * connected before this sync existed.
 	 */
 	public static function maybe_schedule() {
+		// Without a stored value, every page view of a site that never connected would look for one.
+		if ( false === get_option( self::OPTION ) ) {
+			self::save( null );
+		}
 		if ( false !== wp_next_scheduled( self::CRON_HOOK ) || ! PingAura_AI_Api::is_connected() ) {
 			return;
 		}
@@ -138,9 +142,9 @@ final class PingAura_AI_Lead_Pages {
 
 	/**
 	 * Checks a config from PingAura or the option. The origin must be an https
-	 * address on pingaura.ai, the prefix one lowercase segment or a
-	 * Shopify-style /a, /apps, /community or /tools path, and the edge key 64
-	 * hex characters.
+	 * address on pingaura.ai, the prefix one to three lowercase segments, as
+	 * PingAura allows, or a Shopify-style /a, /apps, /community or /tools path,
+	 * and the edge key 64 hex characters.
 	 *
 	 * @param mixed $data Decoded response or stored option.
 	 * @return array{enabled: true, hostname: string, path_prefix: string, origin: string, edge_key: string}|null Null unless enabled and valid.
@@ -163,7 +167,7 @@ final class PingAura_AI_Lead_Pages {
 		$valid = strlen( $config['hostname'] ) <= 253
 			&& 1 === preg_match( '/^[a-z0-9-]+(\.[a-z0-9-]+)+\z/', $config['hostname'] )
 			&& 1 === preg_match( '#^https://([a-z0-9-]+\.)*pingaura\.ai\z#', $config['origin'] )
-			&& 1 === preg_match( '#^/([a-z0-9]+(-[a-z0-9]+)*|(a|apps|community|tools)/[a-z0-9][a-z0-9_-]{0,29})\z#', $config['path_prefix'] )
+			&& 1 === preg_match( '#^/([a-z0-9]+(-[a-z0-9]+)*(/[a-z0-9]+(-[a-z0-9]+)*){0,2}|(a|apps|community|tools)/[a-z0-9][a-z0-9_-]{0,29})\z#', $config['path_prefix'] )
 			&& 1 === preg_match( '/^[0-9a-f]{64}\z/i', $config['edge_key'] );
 
 		return $valid ? $config : null;
@@ -172,7 +176,8 @@ final class PingAura_AI_Lead_Pages {
 	/**
 	 * Whether a request URI is under the prefix: its path, without the query,
 	 * is the prefix or starts with the prefix and a slash. A URI with anything
-	 * but printable ASCII never matches, because it is forwarded unchanged.
+	 * but printable ASCII never matches, because it is forwarded unchanged, and
+	 * neither does one with dot segments, which would lead out of the prefix.
 	 *
 	 * @param string $uri    Request URI.
 	 * @param string $prefix Path prefix, such as /resources.
@@ -183,6 +188,9 @@ final class PingAura_AI_Lead_Pages {
 			return false;
 		}
 		$path = explode( '?', $uri, 2 )[0];
+		if ( 1 === preg_match( '#/(\.|%2e){1,2}(/|\z)#i', $path ) ) {
+			return false;
+		}
 		return $path === $prefix || 0 === strpos( $path, $prefix . '/' );
 	}
 
@@ -225,6 +233,11 @@ final class PingAura_AI_Lead_Pages {
 			return;
 		}
 
+		// A sync still running during a disconnect can store the settings again, with no later sync to clear them.
+		if ( ! PingAura_AI_Api::is_connected() ) {
+			return;
+		}
+
 		self::proxy( $config, $uri );
 	}
 
@@ -246,7 +259,8 @@ final class PingAura_AI_Lead_Pages {
 			self::send_plain( 405, 'Method not allowed' );
 		}
 
-		if ( self::fail_fast( $method, (int) get_transient( self::DOWN_TRANSIENT ) ) ) {
+		$failures = (int) get_transient( self::DOWN_TRANSIENT );
+		if ( self::fail_fast( $method, $failures ) ) {
 			header( 'Retry-After: ' . self::DOWN_SECONDS );
 			self::send_plain( 503, 'Temporarily unavailable' );
 		}
@@ -288,8 +302,8 @@ final class PingAura_AI_Lead_Pages {
 		}
 
 		$response = wp_remote_request( $config['origin'] . $uri, $args );
+		self::count_result( is_wp_error( $response ), $failures );
 		if ( is_wp_error( $response ) ) {
-			set_transient( self::DOWN_TRANSIENT, (int) get_transient( self::DOWN_TRANSIENT ) + 1, self::DOWN_SECONDS );
 			self::send_plain( 502, 'Bad gateway' );
 		}
 
@@ -315,11 +329,25 @@ final class PingAura_AI_Lead_Pages {
 	}
 
 	/**
-	 * Whether to answer 503 at once: only after several recent failures, and
+	 * Adds a failure to the count, or starts it again after an answer.
+	 *
+	 * @param bool $failed   Whether the request got no answer.
+	 * @param int  $failures Failed requests in a row before this one.
+	 */
+	public static function count_result( $failed, $failures ) {
+		if ( $failed ) {
+			set_transient( self::DOWN_TRANSIENT, $failures + 1, self::DOWN_SECONDS );
+		} elseif ( $failures > 0 ) {
+			delete_transient( self::DOWN_TRANSIENT );
+		}
+	}
+
+	/**
+	 * Whether to answer 503 at once: only after several failures in a row, and
 	 * never for a form submission, which always gets a real attempt.
 	 *
 	 * @param string $method   Request method.
-	 * @param int    $failures Failed requests within DOWN_SECONDS.
+	 * @param int    $failures Failed requests in a row.
 	 * @return bool
 	 */
 	public static function fail_fast( $method, $failures ) {
@@ -393,11 +421,12 @@ final class PingAura_AI_Lead_Pages {
 	}
 
 	/**
-	 * Stores a config, or that lead pages are off, with the time it was fetched.
+	 * Stores a config, or that lead pages are off. Autoloaded, because serve()
+	 * reads it on every page view.
 	 *
 	 * @param array|null $config Validated config, or null for off.
 	 */
 	private static function save( $config ) {
-		update_option( self::OPTION, null === $config ? array( 'enabled' => false ) : $config, false );
+		update_option( self::OPTION, null === $config ? array( 'enabled' => false ) : $config, true );
 	}
 }
